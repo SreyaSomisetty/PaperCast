@@ -63,6 +63,7 @@ def test_search_explains_scores(corpus, capsys) -> None:
     assert _run(corpus, "search", "sample", "28.4 BLEU", "--explain") == 0
 
     out = capsys.readouterr().out
+    assert out.startswith("Model ready in")
     assert "28.4 BLEU" in out
     assert "dense" in out and "outcome" in out and "kept" in out
 

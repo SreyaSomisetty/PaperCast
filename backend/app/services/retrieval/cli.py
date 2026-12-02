@@ -17,9 +17,11 @@ a temporary folder, so it never touches `data/indexes/`.
 from __future__ import annotations
 
 import argparse
+import logging
 import os
 import sys
 import tempfile
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -144,8 +146,17 @@ def cmd_chunks(args: argparse.Namespace) -> int:
     return 0
 
 
+def _warm_up() -> None:
+    """Load the model and report it separately, so query times are warm times."""
+    started = time.perf_counter()
+    embedder.get_embedder().encode(["warm up"])
+    _out(f"Model ready in {(time.perf_counter() - started) * 1000:.0f} ms")
+
+
 def cmd_search(args: argparse.Namespace) -> int:
     document = resolve(args.doc, args.manifest, args.corpus_dir, args.chunking).document
+    _warm_up()
+    build.ensure_index(document)  # a first-time build is not part of query time
     result = explain(document, args.query, k=args.k, sections=args.sections)
     _out(f"{len(result.passages)} passage(s), {result.candidates} candidates, "
          f"{result.latency_ms} ms")
@@ -319,6 +330,9 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--corpus-dir", type=Path, default=DEFAULT_CORPUS_DIR)
     parser.add_argument("--width", type=int, default=110, help="text column width")
     parser.add_argument(
+        "--verbose", action="store_true", help="show retrieval log events"
+    )
+    parser.add_argument(
         "--chunking",
         choices=["reference", "parser"],
         default="reference",
@@ -382,6 +396,11 @@ def _parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
+    # Log events are JSON lines for the server's logs; on a terminal they get in
+    # the way of the output unless asked for.
+    logging.getLogger("papercast.retrieval").setLevel(
+        logging.DEBUG if args.verbose else logging.ERROR
+    )
     return args.run(args)
 
 
