@@ -7,6 +7,7 @@ error handler.
 from __future__ import annotations
 
 from enum import Enum
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -61,10 +62,24 @@ class IndexInfo(BaseModel):
     error: str | None = None
 
 
+class CandidateScore(BaseModel):
+    """How one candidate was scored, and why it was kept or dropped."""
+
+    chunk_id: str
+    page: int | None
+    section_id: str | None
+    score: float  # the score callers see
+    dense: float
+    lexical: float
+    in_section: bool
+    outcome: Literal["kept", "below_floor", "duplicate", "beyond_k"]
+
+
 class RetrievalResult(BaseModel):
-    """Returned by the debug endpoint."""
+    """Returned by `explain`, the debug endpoint, and the CLI."""
 
     query: RetrievalQuery
     passages: list[EvidencePassage]
     candidates: int  # size of the dense and lexical union
     latency_ms: int
+    breakdown: list[CandidateScore] = []  # every candidate, best first

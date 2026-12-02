@@ -9,6 +9,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.api import debug
 from app.api.routes import router
 from app.core.config import get_settings
 from app.schemas.retrieval import RetrievalError, RetrievalErrorCode
@@ -46,6 +47,8 @@ app.add_middleware(
 )
 
 app.include_router(router, prefix="/api")
+if settings.debug_api:
+    app.include_router(debug.router, prefix="/api")
 
 
 @app.exception_handler(RetrievalError)

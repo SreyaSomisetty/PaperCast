@@ -7,7 +7,9 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BASE_DIR = Path(__file__).resolve().parents[2]
@@ -23,6 +25,10 @@ class Settings(BaseSettings):
     storage_dir: Path = BASE_DIR / "storage"
     data_dir: Path = BASE_DIR / "data"
     max_upload_mb: int = 20
+
+    # Enables GET /api/documents/{id}/search for checking retrieval by hand.
+    # Set PAPERCAST_DEBUG_API=true. Off by default because it exposes passages.
+    debug_api: bool = Field(default=False, validation_alias="PAPERCAST_DEBUG_API")
 
     # CORS origins for the Next.js dev server.
     cors_origins: list[str] = ["http://localhost:3000"]
@@ -54,7 +60,10 @@ class RetrievalSettings(BaseSettings):
 
     k: int = 5  # passages per query (workbook Table 7.4)
     candidates: int = 50  # results taken from each of dense and lexical search
+    fusion: Literal["weighted", "rrf"] = "weighted"  # rrf is for comparison only
     dense_weight: float = 0.7  # lexical weight is 1 minus this
+    embed_section_title: bool = True  # embed "title: text" rather than text
+    min_score: float = 0.25  # the pipeline's threshold, used only for counters
     section_filter: bool = True
     floor: float = 0.10  # candidates below this fused score are dropped
     dedup_threshold: float = 0.9  # word-set Jaccard

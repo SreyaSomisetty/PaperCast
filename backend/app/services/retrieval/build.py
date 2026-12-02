@@ -48,9 +48,18 @@ def select_rows(document: Document) -> list[DocumentChunk]:
 
 
 def content_hash(rows: list[DocumentChunk]) -> str:
+    """Fingerprint everything the index is built from.
+
+    Covers ids, texts, and section titles, because titles are embedded with the
+    text, plus whether titles are embedded at all. A change to any of them makes
+    the index stale.
+    """
     h = hashlib.sha256()
+    h.update(b"titles" if get_retrieval_settings().embed_section_title else b"plain")
     for chunk in rows:
         h.update(chunk.chunk_id.encode())
+        h.update(b"\x00")
+        h.update((chunk.location.section or "").encode())
         h.update(b"\x00")
         h.update(chunk.text.encode())
         h.update(b"\x01")
@@ -61,7 +70,9 @@ def _embedding_text(chunk: DocumentChunk) -> str:
     # The section title gives short chunks context: "it improves by 2 points" is
     # easier to match when it is known to be in Results.
     title = chunk.location.section
-    return f"{title}: {chunk.text}" if title else chunk.text
+    if title and get_retrieval_settings().embed_section_title:
+        return f"{title}: {chunk.text}"
+    return chunk.text
 
 
 def _row_meta(row: int, chunk: DocumentChunk) -> dict:

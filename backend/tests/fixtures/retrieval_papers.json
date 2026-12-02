@@ -1,0 +1,34 @@
+{
+  "papers": [
+    {
+      "document_id": "attention",
+      "title": "Attention Is All You Need",
+      "url": "https://arxiv.org/pdf/1706.03762v7",
+      "sha256": "bdfaa68d8984f0dc02beaca527b76f207d99b666d31d1da728ee0728182df697",
+      "fingerprints": {
+        "reference": "730af570c7327556fbe9f681febd159887ca49d72febf129e43c7c5f34ee76a5",
+        "parser": "a09662c087cbddbad77189807ac3309b9175d60607011b9c27746e610a7cbbc1"
+      }
+    },
+    {
+      "document_id": "ddpm",
+      "title": "Denoising Diffusion Probabilistic Models",
+      "url": "https://arxiv.org/pdf/2006.11239v2",
+      "sha256": "aee5e07a802e8dfd2a386374c94fd61d1d056cb7e1e0fec4f28e8120ff5d8505",
+      "fingerprints": {
+        "reference": "91e10a8d2b595160bcad6cfe59baec58d92f184f1440f17f943dad97ed0a8a53",
+        "parser": "3ec1f61405f4bab3b1af0621c8ce6fa797b95dcd37b568904b122e71d125e6f6"
+      }
+    },
+    {
+      "document_id": "sbert",
+      "title": "Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks",
+      "url": "https://arxiv.org/pdf/1908.10084v1",
+      "sha256": "92366d22fc0521350d6cbe0ad72bcee754f90e88181d7b4a8e2adb1e7e594fec",
+      "fingerprints": {
+        "reference": "1c74ee75bc8402473f41a267a98353f4a9fb4e2a559f4005ea8c7108b3da4a81",
+        "parser": "2a8a23d73506c85b47ed7c271bd4b67fc851162cb3a4dbf4fd1bac49857399a2"
+      }
+    }
+  ]
+}

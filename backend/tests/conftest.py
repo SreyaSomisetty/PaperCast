@@ -16,7 +16,7 @@ import pytest
 
 from app.core.config import get_retrieval_settings
 from app.services.retrieval import embedder, index_store
-from app.services.retrieval.telemetry import counters
+from app.services.retrieval import telemetry
 
 _DIM = 256
 
@@ -55,7 +55,7 @@ def fake_embedder(
     monkeypatch.setenv("PAPERCAST_RETRIEVAL_INDEX_ROOT", str(tmp_path / "indexes"))
     get_retrieval_settings.cache_clear()
     index_store.clear_cache()
-    counters.clear()
+    telemetry.reset()
 
     fake = FakeEmbedder()
     embedder.set_embedder(fake)
