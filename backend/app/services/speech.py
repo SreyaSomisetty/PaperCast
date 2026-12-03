@@ -25,8 +25,20 @@ from app.core.config import get_settings
 from app.core.schemas import AudioSegment, RenderMetadata, Script
 from app.services.tts import MockTTSAdapter, TTSAdapter, TTSError
 from app.services.tts.assemble import assemble_episode
+from app.services.tts.macsay import MacSayTTSAdapter, is_available as _macsay_available
 
 logger = logging.getLogger(__name__)
+
+
+def _default_adapter() -> TTSAdapter:
+    """Pick the best available local adapter.
+
+    Uses the macOS `say` engine when present (real speech, offline), otherwise
+    the silent mock. A hosted engine, once configured, would be selected here.
+    """
+    if _macsay_available():
+        return MacSayTTSAdapter()
+    return MockTTSAdapter()
 
 
 def script_version(script: Script) -> str:
@@ -56,7 +68,7 @@ def render_audio(
     if not script.approved:
         raise ValueError("Refusing to render audio for an unapproved script.")
 
-    adapter = tts or MockTTSAdapter()
+    adapter = tts or _default_adapter()
     out_dir = Path(get_settings().storage_dir) / "audio" / script.document_id
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -68,8 +80,11 @@ def render_audio(
             logger.warning("Skipping empty segment %s", seg.segment_id)
             continue
         seg_started = time.perf_counter()
+        # Pass the speaker as the voice so the two hosts sound distinct; the
+        # adapter maps it (host_a/host_b) to concrete engine voices.
+        seg_voice = seg.speaker or voice
         try:
-            result = adapter.synthesize(seg.text, voice)
+            result = adapter.synthesize(seg.text, seg_voice)
         except TTSError:
             # Keep already-rendered segments; surface which one failed (NFR-3).
             logger.error(
@@ -114,7 +129,7 @@ def build_render_metadata(
         voice=voice,
         render_seconds=round(render_seconds, 3),
         episode_audio_url=(
-            f"/static/audio/{script.document_id}/episode.wav"
+            f"/audio/{script.document_id}/episode.wav"
             if episode_exists
             else None
         ),
@@ -122,7 +137,7 @@ def build_render_metadata(
 
 
 def _audio_url(document_id: str, segment_id: str) -> str:
-    return f"/static/audio/{document_id}/{segment_id}.wav"
+    return f"/audio/{document_id}/{segment_id}.wav"
 
 
 def transcribe(audio_path: str) -> str:

@@ -111,6 +111,30 @@ def test_mock_satisfies_protocol() -> None:
     assert isinstance(MockTTSAdapter(), TTSAdapter)
 
 
+def test_macsay_adapter_produces_audible_wav() -> None:
+    """On macOS, the say adapter yields real (non-silent) speech audio.
+
+    Skipped where `say`/FFmpeg are unavailable, so the suite stays portable.
+    """
+    import audioop
+    import io
+    import wave
+
+    from app.services.tts.macsay import MacSayTTSAdapter, is_available
+
+    if not is_available():
+        pytest.skip("macOS `say` or FFmpeg not available")
+
+    adapter = MacSayTTSAdapter()
+    assert isinstance(adapter, TTSAdapter)
+    result = adapter.synthesize("Hello from PaperCast.", "host_a")
+    assert result.duration_seconds > 0
+    with wave.open(io.BytesIO(result.audio_bytes), "rb") as w:
+        frames = w.readframes(w.getnframes())
+    # Real speech has non-zero loudness (the mock would be exactly 0).
+    assert audioop.rms(frames, 2) > 0
+
+
 def test_build_render_metadata(temp_storage: Path) -> None:
     script = _script()
     speech.render_audio(script, tts=MockTTSAdapter())
