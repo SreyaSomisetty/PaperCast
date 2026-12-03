@@ -45,6 +45,15 @@ class CrossEncoderNli:
         self._failed = False
         self._lock = threading.Lock()
 
+    @property
+    def status(self) -> str:
+        """Status: "loaded", "failed", or "not_loaded" (no paraphrase has needed it yet)."""
+        if self._failed:
+            return "failed"
+        if self._model is not None:
+            return "loaded"
+        return "not_loaded"
+
     def score(self, premise: str, hypothesis: str) -> NliLabel | None:
         model = self._load()
         if model is None:
@@ -97,6 +106,18 @@ def set_nli(scorer: NliScorer | None) -> None:
     """Replace the process scorer. `None` restores the configured model."""
     global _scorer
     _scorer = scorer
+
+
+def nli_status() -> dict[str, str | None]:
+    """Model id and load state of the process scorer, for evaluation records.
+
+    The state is process-wide: once the model loads (or fails to), later runs in
+    the same process report that state.
+    """
+    scorer = get_nli()
+    if isinstance(scorer, CrossEncoderNli):
+        return {"nli_model": scorer.model_id, "nli_status": scorer.status}
+    return {"nli_model": None, "nli_status": "unavailable"}
 
 
 def _argmax(scores) -> int | None:

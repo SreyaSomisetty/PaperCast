@@ -80,6 +80,19 @@ def test_papercast_runner(document: Document) -> None:
     assert rec.retries <= 2  # bounded by MAX_RETRIES
 
 
+def test_papercast_record_names_the_nli_state(document: Document) -> None:
+    """Tests run with the offline scorer, so the record says NLI was unavailable."""
+    rec = runners.run_papercast(document)
+    assert rec.config["nli_status"] == "unavailable"
+    assert rec.config["nli_model"] is None
+
+
+def test_baseline_record_has_no_nli_fields(document: Document) -> None:
+    rec = runners.run_baseline(document)
+    assert "nli_status" not in rec.config
+    assert "nli_model" not in rec.config
+
+
 def test_papercast_captures_pre_remediation(document: Document) -> None:
     """Faithfulness should reflect the raw report, not the post-remediation one.
 

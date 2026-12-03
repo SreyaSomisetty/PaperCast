@@ -23,6 +23,7 @@ from app.core.schemas import (
 )
 from app.orchestration import pipeline
 from app.services import planning, retrieval, script_generation, verification
+from app.services.nli import nli_status
 from app.services.evaluation.metrics import ClaimMetrics, RunRecord, claim_metrics
 
 
@@ -59,7 +60,9 @@ def run_papercast(
         run_id=_run_id(),
         document_id=document.document_id,
         workflow="papercast",
-        config={"profile": profile.value, "mode": mode.value},
+        # Read after verification, so the status reflects whether the NLI model
+        # was used and loaded during this run.
+        config={"profile": profile.value, "mode": mode.value, **nli_status()},
         latency_ms=latency_ms,
         retries=retries,
         segments=len(script.segments),

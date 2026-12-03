@@ -27,6 +27,10 @@ From `app/services/evaluation/metrics.py` (`RunRecord`, `ClaimMetrics`):
 - **latency_ms** — wall-clock for the run
 - **segments** — number of script segments
 - **approved** — whether the script passed
+- **config.nli_model / config.nli_status** — PaperCast runs only. The NLI model id,
+  and whether it was `loaded`, `failed`, `not_loaded` (no paraphrase needed it),
+  or `unavailable` (offline scorer). The state is per process, so it can carry
+  over from an earlier run in the same process.
 - **cost_usd** — `null` in Phase 1 (see caveat below)
 
 ### Why faithfulness is measured before remediation
@@ -51,7 +55,8 @@ python -m app.services.evaluation.cli run paper.pdf \
     --profile researcher --mode deep_dive --json data/eval_report.json
 ```
 
-Example output:
+Example output (from the earlier stub verifier; the numbers are out of date and
+will change on re-run):
 
 ```
 Document: paper  (profile=student, mode=quick_brief)
@@ -86,18 +91,27 @@ Output artifacts land under `backend/data/` (the repo's convention), alongside
 
 ## Known limitations (Phase 1)
 
-- **The verifier is a stub.** `verification.verify_script` currently marks a
-  segment `SUPPORTED` if it carries any evidence ids, and never produces
-  `PARTIAL`. So today's numbers (for example baseline `0.0` vs. PaperCast `1.0`
-  faithfulness) reflect "did the segment carry evidence ids," not real
-  entailment. The harness is correct and ready; the *magnitude* of the
-  baseline-vs-PaperCast gap becomes meaningful once the real NLI/LLM verifier
-  lands. Do not over-read the current numbers.
+- **The verifier is partly implemented.** `verification.verify_script` splits each
+  segment into sentences and checks each one against its cited passage. It
+  checks numbers, names, negation, and qualifiers, and a claim can be
+  `SUPPORTED`, `PARTIAL`, or `UNSUPPORTED`. Word-for-word quotes are supported
+  without a model call. Paraphrases go to the local NLI cross-encoder
+  (`cross-encoder/nli-deberta-v3-small`). The LLM judge is not built; it is
+  deferred to Phase 2.
+- **Faithfulness depends on the NLI model loading.** If the cross-encoder cannot
+  load (for example, the first download fails), every paraphrased claim becomes
+  `PARTIAL`, and faithfulness drops for reasons unrelated to the paper.
+- **Claims are counted per sentence.** Earlier runs counted one claim per
+  segment, so their "claims checked" and "faithfulness" values are not comparable
+  with runs made after the change.
+- **The example output below is out of date.** It was produced by the earlier
+  stub verifier. Re-run the evaluation before quoting any numbers.
 - **Baseline faithfulness is `0.0` by construction** — it does no verification,
   so it has zero claims checked (0/0 is reported as 0.0). The baseline's value
   is its latency and its lack of evidence grounding, not a faithfulness score.
-- **Cost is not tracked.** Generation and verification are deterministic stubs
-  and TTS is the offline mock, so there is no spend to record. `cost_usd` is
-  `null`; it is wired when hosted models arrive in Phase 2.
+- **Cost is not tracked.** Generation is a deterministic stub, verification runs
+  a local NLI model with no paid API, and TTS is the offline mock, so there is no
+  spend to record. `cost_usd` is `null`; it is wired when hosted models arrive in
+  Phase 2.
 - **Single document per run.** Batch/corpus-level evaluation and statistical
   analysis across many papers are Phase 2.
