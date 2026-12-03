@@ -252,3 +252,37 @@ describe("Listening screen", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/could not find/);
   });
 });
+
+describe("Proposal example", () => {
+  it("shows the proposal's own passage with a real retrieval score and no support score", async () => {
+    const { proposalEpisode } = await import("@/mocks/fixtures/proposal");
+    await open(proposalEpisode({ episode_id: "ep-1" }));
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: /45,373 broken test repairs/ }));
+
+    const panel = screen.getByRole("region", { name: "Evidence" });
+    expect(await within(panel).findByText(/Yaraghi et al\. developed TaRGET/)).toBeVisible();
+    expect(panel.querySelector("mark")).toHaveTextContent(
+      "TaRBench, which contains 45,373 broken test repairs from 59 open-source projects"
+    );
+    expect(within(panel).getByText(/Support score n\/a/)).toBeVisible();
+    expect(within(panel).getByText(/retrieval score 0\.73/)).toBeVisible();
+    expect(within(panel).getByText(/page 2 · paragraph 4/)).toBeVisible();
+  });
+
+  it("labels every claim with no invariant violations", async () => {
+    const { proposalEpisode } = await import("@/mocks/fixtures/proposal");
+    const { toViewModel } = await import("@/lib/viewModel");
+
+    const vm = toViewModel(proposalEpisode());
+    const claims = vm.flatMap((s) => s.turns.flatMap((t) => t.sentences.filter((x) => x.kind === "claim")));
+
+    expect(claims).toHaveLength(6);
+    expect(claims.map((c) => c.badge).sort()).toEqual(
+      ["qualified", "supported", "supported", "supported", "supported", "supported"]
+    );
+    expect(claims.every((c) => c.evidence[0].label === "p.2")).toBe(true);
+    expect(console.error).not.toHaveBeenCalled();
+  });
+});

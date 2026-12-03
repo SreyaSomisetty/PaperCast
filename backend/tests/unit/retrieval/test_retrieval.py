@@ -26,7 +26,7 @@ from app.schemas.retrieval import (
 from app.services import retrieval, store
 from app.services.retrieval import embedder, fusion, index_store, lexical
 from app.services.retrieval.fusion import Candidate
-from app.services.retrieval.telemetry import counters
+from app.services.retrieval.telemetry import counters, query_stats
 from tests.conftest import FakeEmbedder
 
 retrieve_module = importlib.import_module("app.services.retrieval.retrieve")
@@ -72,6 +72,8 @@ def paper() -> Document:
 def _candidate(chunk_id: str, score: float, page: int = 1, **kwargs) -> Candidate:
     defaults = {
         "row": 0,
+        "section_id": None,
+        "rank_value": score,
         "dense": score,
         "lexical": 0.0,
         "terms": frozenset({chunk_id}),
@@ -329,7 +331,7 @@ def test_ut_ret_11_section_results_first_others_fill_slots() -> None:
         _candidate("c-6", 0.4, in_section=True),
     ]
 
-    kept, _ = fusion.select(candidates, k=3, floor=0.1, dedup_threshold=0.9)
+    kept = fusion.select(candidates, k=3, floor=0.1, dedup_threshold=0.9).kept
 
     # Both section passages are kept though they score lower, one slot is filled
     # from elsewhere, and the output remains sorted by score.
@@ -346,12 +348,12 @@ def test_section_filter_end_to_end(paper: Document) -> None:
 
 
 def test_below_floor_candidates_are_dropped_even_in_section() -> None:
-    kept, _ = fusion.select(
+    kept = fusion.select(
         [_candidate("c-1", 0.05, in_section=True)],
         k=5,
         floor=0.1,
         dedup_threshold=0.9,
-    )
+    ).kept
 
     assert kept == []
 
@@ -371,7 +373,7 @@ def test_ut_ret_13_identical_scores_order_by_page_then_chunk_id() -> None:
     ]
 
     for ordering in (candidates, candidates[::-1]):
-        kept, _ = fusion.select(ordering, k=3, floor=0.1, dedup_threshold=0.9)
+        kept = fusion.select(ordering, k=3, floor=0.1, dedup_threshold=0.9).kept
         assert [c.chunk_id for c in kept] == ["c-2", "c-1", "c-3"]
 
 

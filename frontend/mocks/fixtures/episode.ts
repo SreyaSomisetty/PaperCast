@@ -261,23 +261,31 @@ const RUN_STEPS: { status: RunStatus; done: number; segments: SegmentStatus[] }[
 
 export const RUN_STEP_COUNT = RUN_STEPS.length;
 
-export function episodeAtStep(step: number): EpisodeView {
+// Any completed three-segment example, as it looks partway through its run.
+export function stepOf(completed: EpisodeView, step: number): EpisodeView {
   const at = RUN_STEPS[step];
-  if (!at) return completedEpisode();
-  return completedEpisode({
+  if (!at) return completed;
+  return {
+    ...completed,
     status: at.status,
     audio: null,
     script_version: null,
     progress: {
-      items_total: 3,
+      items_total: completed.segments.length,
       items_done: at.done,
-      current_item_id: approvedSegments[at.done]?.item_id ?? null,
+      current_item_id: completed.segments[at.done]?.item_id ?? null,
     },
-    plan: at.status === "PLANNING" ? null : completedEpisode().plan,
-    segments: withStatus(at.segments),
+    plan: at.status === "PLANNING" ? null : completed.plan,
+    segments: completed.segments
+      .slice(0, at.segments.length)
+      .map((segment, i) => ({ ...segment, status: at.segments[i] })),
     checks: [],
     removed_claims: [],
-  });
+  };
+}
+
+export function episodeAtStep(step: number): EpisodeView {
+  return stepOf(completedEpisode(), step);
 }
 
 export function failedEpisode(code: ErrorCode): EpisodeView {

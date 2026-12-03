@@ -216,3 +216,17 @@ describe("Failed run card", () => {
     expect(screen.getByText(/Run r-2c91/)).toBeVisible();
   });
 });
+
+describe("Proposal example in the Library", () => {
+  it("uses the proposal example for a matching file name", async () => {
+    const user = userEvent.setup();
+    render(<LibraryScreen />);
+
+    await upload(user, pdf("Reliability of Large Language Model-Generated Unit Tests.pdf"));
+    await screen.findByRole("region", { name: "Create an episode" });
+
+    expect(screen.getByText(/3 pages · 5 passages indexed/)).toBeVisible();
+    await generate(user);
+    await waitFor(() => expect(push).toHaveBeenCalled());
+  });
+});

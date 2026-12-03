@@ -144,6 +144,38 @@ nothing matched. Callers apply their own minimum score.
 **Import faiss only through `embedder.load_faiss()`.** Importing it before torch
 makes the first model encode segfault on Apple Silicon, which kills the server.
 
+### Evaluating retrieval
+
+The command-line tool searches papers and scores the labeled gold set. Run it
+from `backend/`:
+
+```bash
+python -m app.services.retrieval.cli fetch                     # download the corpus
+python -m app.services.retrieval.cli search attention "28.4 BLEU" --explain
+python -m app.services.retrieval.cli chunks attention --grep BLEU
+python -m app.services.retrieval.cli eval --ablation           # Recall@5, MRR@10, nDCG@10
+```
+
+- **Corpus:** `backend/tests/fixtures/retrieval_papers.json` lists the papers
+  with checksums. The PDFs download to `backend/data/corpus/` and are not
+  committed.
+- **Gold set:** `backend/tests/fixtures/retrieval_gold.jsonl`. A query counts
+  only once `"verified": true`, which means a person has read every labeled
+  passage. Pass `--include-unverified` to score drafts.
+- **Chunking:** papers are split with a fixed evaluation chunker
+  (`eval_chunker.py`), so the score measures retrieval, not the ingestion
+  parser, and labels stay valid when the parser changes. Pass
+  `--chunking parser` to see what the app's parser produces instead.
+- **Changed chunks:** if a chunker changes how it splits a paper, the chunk ids
+  in the labels can point at other text. The evaluation refuses to score until
+  the labels are re-checked and `fetch --record` updates the fingerprints.
+- **Debug endpoint:** set `PAPERCAST_DEBUG_API=true` to enable
+  `GET /api/documents/{id}/search?q=...`, which returns the same score
+  breakdown as `search --explain`.
+
+Functional tests with the real model are skipped by default. Run them with
+`PAPERCAST_FUNCTIONAL=1 python -m pytest tests/functional`.
+
 ## How the team splits work
 
 Each core service in `backend/app/services/` has a typed input/output contract.
