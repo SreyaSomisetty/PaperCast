@@ -399,3 +399,37 @@ def _has_verb(sentence: str) -> bool:
         if len(token) >= 4 and token.endswith("ed") and token not in {"need", "seed"}:
             return True
     return False
+
+
+_REPAIR_STOPWORDS = frozenset(
+    {
+        "that", "this", "with", "from", "were", "have", "there", "their", "which",
+        "paper", "reports", "about", "also", "into", "than", "then", "when",
+        "where", "these", "those", "been", "being", "such", "they", "them",
+        "does", "showed", "shows",
+    }
+)
+
+
+def mismatch_kind(claim: str, evidence_text: str) -> str | None:
+    """Return "number" or "entity" when the claim has one the passage lacks."""
+    clause = reported_clause(claim)
+    if _missing_numbers(clause, evidence_text):
+        return "number"
+    if _missing_entities(clause, evidence_text):
+        return "entity"
+    return None
+
+
+def content_words(text: str) -> set[str]:
+    """Lowercase words of four or more letters, minus common filler words."""
+    return {
+        word
+        for word in re.findall(r"[a-z]{4,}", text.lower())
+        if word not in _REPAIR_STOPWORDS
+    }
+
+
+def sentences_match(sentence: str, claim: str) -> bool:
+    """Whether a sentence in the script is the text a check was made on."""
+    return _normalize(sentence) == _normalize(claim)

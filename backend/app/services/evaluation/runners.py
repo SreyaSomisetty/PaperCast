@@ -72,7 +72,7 @@ def _count_retries(script, report, evidence_by_chunk) -> tuple[int, object]:
     """Replay the bounded retry loop, returning (attempts, final report)."""
     attempts = 0
     while not report.all_supported and attempts < pipeline.MAX_RETRIES:
-        script = verification.revise_unsupported(script, report)
+        script = verification.revise_unsupported(script, report, evidence_by_chunk)
         report = verification.verify_script(script, evidence_by_chunk)
         attempts += 1
     return attempts, report

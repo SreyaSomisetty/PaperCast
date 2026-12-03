@@ -108,7 +108,7 @@ def test_retry_budget_is_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
 
     calls = {"revise": 0}
 
-    def never_fixes(script: Script, _report) -> Script:
+    def never_fixes(script: Script, _report, _evidence=None) -> Script:
         calls["revise"] += 1
         return script  # never improves the report
 
@@ -149,7 +149,7 @@ def test_never_renders_unapproved_script(monkeypatch: pytest.MonkeyPatch) -> Non
         )
         return VerificationReport(document_id=script.document_id, checks=[check])
 
-    def never_fixes(script: Script, _report) -> Script:
+    def never_fixes(script: Script, _report, _evidence=None) -> Script:
         return script
 
     monkeypatch.setattr(verification, "verify_script", unresolvable_unsupported)

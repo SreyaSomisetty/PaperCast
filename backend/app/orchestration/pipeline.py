@@ -153,7 +153,7 @@ def _retry_until_approved(
     """
     attempts = 0
     while not report.all_supported and attempts < MAX_RETRIES:
-        script = verification.revise_unsupported(script, report)
+        script = verification.revise_unsupported(script, report, evidence_by_chunk)
         report = verification.verify_script(script, evidence_by_chunk)
         attempts += 1
     return script, report
