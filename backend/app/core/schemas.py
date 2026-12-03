@@ -154,10 +154,30 @@ class VerificationReport(BaseModel):
 # --------------------------------------------------------------------------- #
 # Audio
 # --------------------------------------------------------------------------- #
+class SynthesisResult(BaseModel):
+    """What a TTS adapter returns for one piece of text."""
+
+    audio_bytes: bytes
+    sample_rate_hz: int = 24000
+    duration_seconds: float = 0.0
+
+
 class AudioSegment(BaseModel):
     segment_id: str
     audio_url: str
     duration_seconds: float = 0.0
+    synth_ms: Optional[int] = None  # per-segment synthesis latency (SR-AUD-6)
+
+
+class RenderMetadata(BaseModel):
+    """Ties rendered audio to the exact approved script version (SR-AUD-4)."""
+
+    script_version: str  # hash of the approved script content
+    voice: str = "default"  # single Phase 1 voice
+    sample_rate_hz: int = 24000
+    audio_format: str = "wav"
+    render_seconds: float = 0.0  # total render latency (SR-AUD-6)
+    episode_audio_url: Optional[str] = None  # concatenated file, if FFmpeg ran
 
 
 class Episode(BaseModel):
@@ -165,6 +185,7 @@ class Episode(BaseModel):
     script: Script
     audio_segments: list[AudioSegment] = Field(default_factory=list)
     verification: Optional[VerificationReport] = None
+    render_metadata: Optional[RenderMetadata] = None
 
 
 # --------------------------------------------------------------------------- #

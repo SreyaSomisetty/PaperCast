@@ -32,6 +32,7 @@ from app.core.schemas import (
     EvidencePassage,
     ExplanationMode,
     ListenerProfile,
+    RenderMetadata,
     Script,
     ScriptSegment,
     VerificationReport,
@@ -73,6 +74,7 @@ class PipelineState:
     evidence_by_chunk: dict[str, EvidencePassage] = field(default_factory=dict)
     report: VerificationReport | None = None
     audio_segments: list[AudioSegment] = field(default_factory=list)
+    render_metadata: RenderMetadata | None = None
 
 
 # --------------------------------------------------------------------------- #
@@ -225,16 +227,18 @@ def _hedged_text(text: str) -> str:
 # --------------------------------------------------------------------------- #
 # Stage: Render
 # --------------------------------------------------------------------------- #
-def _render(script: Script) -> list[AudioSegment]:
+def _render(script: Script) -> tuple[list[AudioSegment], RenderMetadata | None]:
     """Synthesize audio — ONLY for an approved script (NFR-3).
 
-    An unapproved script is never rendered: the stage returns an empty list
-    instead of calling the speech service, so a script that failed verification
-    cannot reach audio.
+    An unapproved script is never rendered: the stage returns an empty list and
+    no metadata instead of calling the speech service, so a script that failed
+    verification cannot reach audio.
     """
     if not script.approved:
-        return []
-    return speech.render_audio(script)
+        return [], None
+    segments = speech.render_audio(script)
+    metadata = speech.build_render_metadata(script)
+    return segments, metadata
 
 
 # --------------------------------------------------------------------------- #
@@ -287,7 +291,7 @@ def run_episode(
         script, report = _hedge_or_drop(script, report)
 
     # --- Render (approved scripts only, NFR-3) -----------------------------
-    audio_segments = _render(script)
+    audio_segments, render_metadata = _render(script)
 
     state = PipelineState(
         document=document,
@@ -297,6 +301,7 @@ def run_episode(
         evidence_by_chunk=evidence_by_chunk,
         report=report,
         audio_segments=audio_segments,
+        render_metadata=render_metadata,
     )
 
     return Episode(
@@ -304,4 +309,5 @@ def run_episode(
         script=state.script,
         audio_segments=state.audio_segments,
         verification=state.report,
+        render_metadata=state.render_metadata,
     )

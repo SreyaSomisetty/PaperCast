@@ -1,30 +1,86 @@
-"""In-memory store (dev only).
+"""Data layer: persistence for documents and episodes.
 
-A tiny process-local store so the scaffold runs without a database. Swap for
-SQLite + FAISS, then PostgreSQL + pgvector + S3 as the data layer matures.
+Phase 1 uses local SQLite (``data/papercast.db``) behind the same dict-like
+interface the API and orchestrator already call. The schema is defined in
+``db.py``. Each top-level entity is one row with its full Pydantic object stored
+as JSON; a few fields are promoted to real columns for inspection and querying.
 
-TODO(owner, data layer): replace with a real persistence layer behind this same
-dict-like interface.
+Both documents and episodes are persisted in SQLite, so uploads and generated
+episodes survive a process restart.
 """
 from __future__ import annotations
 
+from contextlib import closing
+
 from app.core.schemas import Document, Episode
-
-_documents: dict[str, Document] = {}
-_episodes: dict[str, Episode] = {}
+from app.services import db
 
 
+# --------------------------------------------------------------------------- #
+# Documents (SQLite)
+# --------------------------------------------------------------------------- #
 def save_document(doc: Document) -> None:
-    _documents[doc.document_id] = doc
+    """Persist a document and its chunks. Re-saving the same id overwrites it."""
+    with closing(db.connect()) as conn, conn:
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO document (
+                document_id, filename, uploaded_at, num_pages, data
+            ) VALUES (?, ?, ?, ?, ?)
+            """,
+            (
+                doc.document_id,
+                doc.filename,
+                doc.uploaded_at.isoformat(),
+                doc.num_pages,
+                doc.model_dump_json(),
+            ),
+        )
 
 
 def get_document(document_id: str) -> Document | None:
-    return _documents.get(document_id)
+    """Load a document by id, reconstructing the full Pydantic object."""
+    with closing(db.connect()) as conn:
+        row = conn.execute(
+            "SELECT data FROM document WHERE document_id = ?", (document_id,)
+        ).fetchone()
+    if row is None:
+        return None
+    return Document.model_validate_json(row["data"])
 
 
+# --------------------------------------------------------------------------- #
+# Episodes (SQLite)
+# --------------------------------------------------------------------------- #
 def save_episode(episode: Episode) -> None:
-    _episodes[episode.document_id] = episode
+    """Persist an episode (script, plan, segments, audio, verification).
+
+    One episode per document; re-saving overwrites the previous one. The
+    ``approved`` flag is promoted to a column so a run can be filtered without
+    parsing the JSON payload.
+    """
+    with closing(db.connect()) as conn, conn:
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO episode (
+                document_id, approved, created_at, data
+            ) VALUES (?, ?, ?, ?)
+            """,
+            (
+                episode.document_id,
+                1 if episode.script.approved else 0,
+                db.utc_now_iso(),
+                episode.model_dump_json(),
+            ),
+        )
 
 
 def get_episode(document_id: str) -> Episode | None:
-    return _episodes.get(document_id)
+    """Load the episode for a document, reconstructing the full object."""
+    with closing(db.connect()) as conn:
+        row = conn.execute(
+            "SELECT data FROM episode WHERE document_id = ?", (document_id,)
+        ).fetchone()
+    if row is None:
+        return None
+    return Episode.model_validate_json(row["data"])
