@@ -1,6 +1,8 @@
 // In-memory API used by mock mode and the tests. Each status poll advances a
 // simulated pipeline by one step. To see failure states, upload a file whose
 // name contains "scan" (no selectable text) or "unverifiable" (NOTHING_APPROVED).
+// A file whose name mentions "reliability" or "unit test" gets the example
+// episode for the CMPE 294 proposal; any other file gets the Attention example.
 import { delay, http, HttpResponse, type HttpResponseResolver } from "msw";
 import { API_BASE, MOCK_DELAY_MS } from "@/lib/config";
 import { MOCK_HEADER } from "@/lib/mockRecovery";
@@ -18,6 +20,13 @@ import {
   failedEpisode,
   RUN_STEP_COUNT,
 } from "./fixtures/episode";
+import {
+  isProposal,
+  proposalAtStep,
+  proposalClaimEvidence,
+  proposalDocument,
+  proposalEpisode,
+} from "./fixtures/proposal";
 
 interface MockDocument {
   summary: DocumentSummary;
@@ -46,7 +55,11 @@ function viewOf(id: string, episode: MockEpisode): EpisodeView {
   const document = documents.get(episode.documentId)?.summary ?? attentionDocument;
   const failed =
     episode.failWith && episode.step >= 2 ? failedEpisode(episode.failWith) : null;
-  const view = failed ?? episodeAtStep(episode.step);
+  const view =
+    failed ??
+    (isProposal(document.title)
+      ? proposalAtStep(episode.step)
+      : episodeAtStep(episode.step));
   return {
     ...view,
     episode_id: id,
@@ -64,7 +77,11 @@ function advance(id: string, doc: MockDocument): DocumentSummary {
   if (doc.pollsLeft <= 0) {
     doc.summary = doc.failWith
       ? { ...doc.summary, status: "failed", stage: "extract", error_code: doc.failWith }
-      : { ...attentionDocument, document_id: id, title: doc.summary.title };
+      : {
+          ...(isProposal(doc.summary.title) ? proposalDocument : attentionDocument),
+          document_id: id,
+          title: doc.summary.title,
+        };
   }
   return doc.summary;
 }
@@ -158,10 +175,10 @@ export const handlers = [
     const id = params.id as string;
     const episode = episodes.get(id);
     if (!episode) {
-      // A demo link still works after a reload clears this in-memory store.
-      return id === "ep-demo"
-        ? HttpResponse.json(completedEpisode({ episode_id: id }))
-        : notFound();
+      // Demo links still work after a reload clears this in-memory store.
+      if (id === "ep-demo") return HttpResponse.json(completedEpisode({ episode_id: id }));
+      if (id === "ep-proposal") return HttpResponse.json(proposalEpisode());
+      return notFound();
     }
     await delay(MOCK_DELAY_MS);
     if (episode.step < RUN_STEP_COUNT) episode.step += 1;
@@ -181,7 +198,8 @@ export const handlers = [
   }),
 
   mock.get(`${API_BASE}/claims/:id/evidence`, ({ params }) => {
-    const found = claimEvidence[params.id as string];
+    const id = params.id as string;
+    const found = claimEvidence[id] ?? proposalClaimEvidence[id];
     return found ? HttpResponse.json(found) : notFound();
   }),
 ];
