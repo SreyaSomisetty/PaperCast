@@ -1,12 +1,11 @@
 """Integrity Verification service (FR-E6, FR-E7).
 
 Splits the script into claims and checks each against source evidence — numbers,
-names, dates, qualifiers. Unsupported/overconfident claims are revised, hedged,
-or dropped before audio. Planned tech: deterministic checks + NLI model + LLM
-judge.
+names, negation, and qualifiers. Unsupported or overconfident claims are revised,
+hedged, or dropped before audio.
 
-TODO(owner): implement real claim extraction + entailment checking. Keep the
-signatures below stable.
+Deterministic checks run first. The NLI model judges a claim that is not a
+quote of its evidence. An LLM judge is not called yet.
 """
 from __future__ import annotations
 
@@ -17,33 +16,55 @@ from app.core.schemas import (
     Script,
     VerificationReport,
 )
+from app.services.verification_checks import assess_claim, asserts_fact, atomic_claims
 
 
 def verify_script(
     script: Script,
     evidence_by_chunk: dict[str, EvidencePassage],
 ) -> VerificationReport:
-    """Check every substantive claim in the script against evidence.
+    """Check every substantive claim in the script against its cited evidence.
 
-    Stub: marks any segment that carries evidence ids as SUPPORTED, others as
-    UNSUPPORTED.
+    Each assertive sentence becomes one claim and inherits the segment's
+    evidence ids. Cited ids missing from `evidence_by_chunk` are ignored. A
+    claim with no usable evidence is unsupported. Segments that only connect
+    the dialogue and cite nothing produce no check. A claim that quotes its
+    evidence is supported. Otherwise the NLI model scores the passage against
+    the claim.
     """
-    # TODO(owner): extract atomic claims per segment, run an NLI model and/or
-    # LLM judge against the cited evidence, preserve numbers/entities/negation.
     checks: list[ClaimCheck] = []
     for seg in script.segments:
-        status = (
-            ClaimStatus.SUPPORTED if seg.evidence_ids else ClaimStatus.UNSUPPORTED
-        )
-        checks.append(
-            ClaimCheck(
-                segment_id=seg.segment_id,
-                claim=seg.text,
-                status=status,
-                explanation="[placeholder] verification not yet implemented.",
-                evidence_ids=seg.evidence_ids,
+        resolved = [eid for eid in seg.evidence_ids if eid in evidence_by_chunk]
+        evidence_text = " ".join(
+            evidence_by_chunk[eid].text for eid in resolved
+        ).strip()
+        sentences = atomic_claims(seg.text)
+        if not resolved or not evidence_text:
+            for sentence in sentences:
+                if not asserts_fact(sentence):
+                    continue
+                checks.append(
+                    ClaimCheck(
+                        segment_id=seg.segment_id,
+                        claim=sentence,
+                        status=ClaimStatus.UNSUPPORTED,
+                        explanation="No cited evidence for this claim.",
+                        evidence_ids=[],
+                    )
+                )
+            continue
+
+        for sentence in sentences:
+            status, explanation = assess_claim(sentence, evidence_text)
+            checks.append(
+                ClaimCheck(
+                    segment_id=seg.segment_id,
+                    claim=sentence,
+                    status=status,
+                    explanation=explanation,
+                    evidence_ids=resolved,
+                )
             )
-        )
     return VerificationReport(document_id=script.document_id, checks=checks)
 
 

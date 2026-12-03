@@ -15,6 +15,7 @@ import numpy as np
 import pytest
 
 from app.core.config import get_retrieval_settings
+from app.services.nli import UnavailableNli, set_nli
 from app.services.retrieval import embedder, index_store
 from app.services.retrieval import telemetry
 
@@ -46,6 +47,14 @@ class FakeEmbedder:
 
     def count_truncated(self, texts: list[str]) -> int:
         return sum(len(t.split()) > 256 for t in texts)
+
+
+@pytest.fixture(autouse=True)
+def offline_nli() -> Iterator[None]:
+    """Keep verification offline. Tests that need a label call set_nli themselves."""
+    set_nli(UnavailableNli())
+    yield
+    set_nli(UnavailableNli())
 
 
 @pytest.fixture(autouse=True)

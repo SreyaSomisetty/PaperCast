@@ -84,3 +84,19 @@ def get_settings() -> Settings:
 @lru_cache
 def get_retrieval_settings() -> RetrievalSettings:
     return RetrievalSettings()
+
+
+class VerificationSettings(BaseSettings):
+    """NLI settings. Override with PAPERCAST_NLI_<KEY>."""
+
+    model_config = SettingsConfigDict(
+        env_prefix="PAPERCAST_NLI_", env_file=".env", extra="ignore"
+    )
+
+    model: str = "cross-encoder/nli-deberta-v3-small"
+    device: str = "cpu"
+
+
+@lru_cache
+def get_verification_settings() -> VerificationSettings:
+    return VerificationSettings()
