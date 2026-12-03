@@ -6,6 +6,7 @@ The pipeline talks only to the `TTSAdapter` interface, so the concrete engine
 tests and for running the full pipeline before a real engine is wired.
 """
 from app.services.tts.adapter import TTSAdapter, TTSError
+from app.services.tts.macsay import MacSayTTSAdapter
 from app.services.tts.mock import MockTTSAdapter
 
-__all__ = ["TTSAdapter", "TTSError", "MockTTSAdapter"]
+__all__ = ["TTSAdapter", "TTSError", "MockTTSAdapter", "MacSayTTSAdapter"]

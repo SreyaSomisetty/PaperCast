@@ -36,7 +36,8 @@ def _upload(
 def test_upload_builds_the_index(client: TestClient) -> None:
     response = _upload(client)
 
-    assert response.status_code == 200
+    # 201 Created: upload now returns the frontend's processing-status shape.
+    assert response.status_code == 201
     info = retrieval.get_index_info(response.json()["document_id"])
     assert info is not None
     assert info.chunk_count >= 1
@@ -62,10 +63,16 @@ def test_document_with_nothing_to_index_returns_422(
 def test_episode_runs_after_upload(client: TestClient) -> None:
     document_id = _upload(client).json()["document_id"]
 
-    response = client.post("/api/episodes", json={"document_id": document_id})
+    # Create returns the frontend's accepted shape (202); the full EpisodeView
+    # is then fetched with GET /episodes/{id}.
+    created = client.post("/api/episodes", json={"document_id": document_id})
+    assert created.status_code == 202
+    assert created.json()["episode_id"] == document_id
 
-    assert response.status_code == 200
-    assert response.json()["script"]["segments"]
+    view = client.get(f"/api/episodes/{document_id}")
+    assert view.status_code == 200
+    assert view.json()["segments"]  # EpisodeView carries the script segments
+    assert view.json()["status"] == "COMPLETED"
 
 
 @pytest.mark.parametrize(
@@ -114,7 +121,7 @@ def test_upload_exactly_at_the_limit_is_accepted(
 
     response = _upload(client, content=padded_pdf_bytes(1024 * 1024))
 
-    assert response.status_code == 200
+    assert response.status_code == 201
 
 
 def test_corrupt_pdf_returns_400(client: TestClient, tmp_path: Path) -> None:

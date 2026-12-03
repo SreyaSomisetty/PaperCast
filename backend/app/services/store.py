@@ -49,6 +49,15 @@ def get_document(document_id: str) -> Document | None:
     return Document.model_validate_json(row["data"])
 
 
+def list_documents() -> list[Document]:
+    """Return all stored documents, newest upload first."""
+    with closing(db.connect()) as conn:
+        rows = conn.execute(
+            "SELECT data FROM document ORDER BY uploaded_at DESC"
+        ).fetchall()
+    return [Document.model_validate_json(row["data"]) for row in rows]
+
+
 # --------------------------------------------------------------------------- #
 # Episodes (SQLite)
 # --------------------------------------------------------------------------- #
