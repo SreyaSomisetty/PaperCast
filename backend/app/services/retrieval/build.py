@@ -61,6 +61,8 @@ def content_hash(rows: list[DocumentChunk]) -> str:
         h.update(b"\x00")
         h.update((chunk.location.section or "").encode())
         h.update(b"\x00")
+        h.update((chunk.location.section_id or "").encode())
+        h.update(b"\x00")
         h.update(chunk.text.encode())
         h.update(b"\x01")
     return h.hexdigest()
@@ -76,13 +78,11 @@ def _embedding_text(chunk: DocumentChunk) -> str:
 
 
 def _row_meta(row: int, chunk: DocumentChunk) -> dict:
-    # Ingestion has no section ids yet, so the title serves as the id. This is
-    # the one place to change when `DocumentChunk` gains a `section_id`.
     return {
         "row": row,
         "chunk_id": chunk.chunk_id,
         "page": chunk.location.page,
-        "section_id": chunk.location.section,
+        "section_id": chunk.location.section_id,
         "section_title": chunk.location.section,
         "paragraph": chunk.location.paragraph,
         "words": len(chunk.text.split()),

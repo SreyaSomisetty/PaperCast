@@ -10,6 +10,13 @@ This is the **end-to-end** evaluation (upload → script). It is separate from
 `app/services/retrieval/evaluation.py`, which measures retrieval quality on a
 gold set.
 
+**Chunking caveat.** The app ingests papers with the parser
+(`app/services/document_understanding`). The retrieval gold set and its recall
+numbers use the fixed reference chunker (`app/services/evaluation/eval_chunker.py`),
+so those numbers describe the reference chunks, not the chunks the app serves.
+Label retrieval results as reference-chunker results. Retrieval quality on the
+app's own chunks has not been measured.
+
 ## The two workflows
 
 | Workflow | What it does | Verification |

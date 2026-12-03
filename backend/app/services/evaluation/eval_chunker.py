@@ -11,6 +11,11 @@ PyMuPDF's text blocks as paragraphs and:
 - marks the reference list as "References", so retrieval excludes it;
 - splits very long blocks at sentence boundaries.
 
+Evaluation only. Its chunk ids (`<document>-r000`) are not in any stored
+document, so they must never reach generation, verification, or the UI. The
+live pipeline's evidence unit is the parser's chunk, and only
+`retrieval/corpus.py` imports this module.
+
 Change it only on purpose: chunk ids feed the gold-set labels, and the manifest
 fingerprint will flag every paper whose chunks changed.
 """
@@ -22,6 +27,7 @@ from pathlib import Path
 import fitz
 
 from app.core.schemas import Document, DocumentChunk, SourceLocation
+from app.services.document_understanding.ids import StableIds
 
 _MARGIN = 60  # points from the left or right edge that count as margin
 _SHORT = 8  # blocks with fewer words are table rows, labels, or fragments
@@ -80,7 +86,9 @@ def _split(text: str) -> list[str]:
 def chunk_pdf(document_id: str, path: Path) -> Document:
     pdf = fitz.open(path)
     chunks: list[DocumentChunk] = []
+    ids = StableIds(document_id)
     section: str | None = None
+    section_id: str | None = None
     paragraph = 0
     short: list[str] = []
     short_page = 0
@@ -94,7 +102,10 @@ def chunk_pdf(document_id: str, path: Path) -> Document:
                     chunk_id=f"{document_id}-r{len(chunks):03d}",
                     text=piece,
                     location=SourceLocation(
-                        page=page, section=section, paragraph=paragraph
+                        page=page,
+                        section=section,
+                        section_id=section_id,
+                        paragraph=paragraph,
                     ),
                 )
             )
@@ -122,6 +133,7 @@ def chunk_pdf(document_id: str, path: Path) -> Document:
                         section = "References"
                     else:
                         section = heading
+                    section_id = ids.section(section)
                     paragraph = 0
                     continue
                 text = _clean(raw)

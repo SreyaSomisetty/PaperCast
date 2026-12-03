@@ -5,6 +5,8 @@ Run locally:
 """
 from __future__ import annotations
 
+import logging
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -12,10 +14,12 @@ from fastapi.staticfiles import StaticFiles
 
 from app.api import debug
 from app.api.routes import router
+from app.api.views import UnresolvedEvidenceError
 from app.core.config import get_settings
 from app.schemas.retrieval import RetrievalError, RetrievalErrorCode
 
 settings = get_settings()
+logger = logging.getLogger("papercast.api")
 
 # Fixed messages, because `RetrievalError.detail` can hold validation output,
 # model errors, and file paths. Those stay in the logs.
@@ -71,6 +75,21 @@ def handle_retrieval_error(_request: Request, error: RetrievalError) -> JSONResp
     return JSONResponse(
         status_code=status_code,
         content={"code": error.code.value, "message": message},
+    )
+
+
+@app.exception_handler(UnresolvedEvidenceError)
+def handle_unresolved_evidence(
+    _request: Request, error: UnresolvedEvidenceError
+) -> JSONResponse:
+    # A pipeline bug, not a client error: the ids and document stay in the logs.
+    logger.error("evidence.unresolved: %s", error)
+    return JSONResponse(
+        status_code=500,
+        content={
+            "code": "EVIDENCE_UNRESOLVED",
+            "message": "We could not load the evidence for this claim.",
+        },
     )
 
 

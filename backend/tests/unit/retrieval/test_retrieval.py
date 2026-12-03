@@ -184,7 +184,7 @@ def test_ut_ret_06_passages_match_their_chunks(paper: Document) -> None:
         assert passage.text == chunk.text
         assert passage.location == chunk.location
         assert passage.page == chunk.location.page
-        assert passage.section_id == chunk.location.section
+        assert passage.section_id == chunk.location.section_id
         assert passage.section_title == chunk.location.section
         assert passage.paragraph == chunk.location.paragraph
 
@@ -343,7 +343,7 @@ def test_section_filter_end_to_end(paper: Document) -> None:
 
     assert out
     results = {c.chunk_id for c in paper.chunks if c.location.section == "Results"}
-    chosen = {p.chunk_id for p in out if p.section_id == "Results"}
+    chosen = {p.chunk_id for p in out if p.section_title == "Results"}
     assert chosen <= results
 
 

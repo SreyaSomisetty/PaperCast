@@ -8,7 +8,8 @@ from pathlib import Path
 import pytest
 
 from app.core.config import get_retrieval_settings
-from app.services.retrieval import cli
+from app.services import document_understanding, retrieval
+from app.services.retrieval import cli, index_store
 from app.services.retrieval.corpus import (
     chunks_fingerprint,
     file_sha256,
@@ -87,6 +88,23 @@ def test_inspect_reports_the_index_and_exclusions(corpus, capsys) -> None:
     out = capsys.readouterr().out
     assert '"status": "ready"' in out
     assert "Excluded (1)" in out  # the References section
+
+
+@pytest.mark.parametrize("command", [("search", "sample", "28.4 BLEU"), ("inspect", "sample")])
+def test_eval_chunks_never_touch_the_live_index(corpus, command) -> None:
+    """The evaluation chunker's ids must not reach the index the app serves.
+
+    An index is keyed by document id, and a PDF given by path takes its id from
+    the file name, so a debugging run can share an id with a live document.
+    """
+    live = document_understanding.extract("sample", corpus["pdf"])
+    before = retrieval.build_index(live)
+
+    assert _run(corpus, *command) == 0  # default chunking: the evaluation chunker
+
+    assert retrieval.get_index_info("sample") == before
+    indexed = {row.chunk_id for row in index_store.read("sample").rows}
+    assert indexed <= {c.chunk_id for c in live.chunks}
 
 
 def test_fetch_record_saves_the_fingerprint(corpus) -> None:

@@ -19,6 +19,24 @@ from typing import Optional
 from app.core.schemas import ClaimCheck, Document, Episode, ScriptSegment
 from app.services.verification_checks import split_sentences
 
+
+class UnresolvedEvidenceError(Exception):
+    """A segment cites evidence ids the stored document does not contain.
+
+    Evidence ids must be the parser's chunk ids. If one does not resolve, the
+    claim was checked against text the UI cannot show, so this is a pipeline
+    bug and must not look like "this claim has no evidence".
+    """
+
+    def __init__(self, segment_id: str, document_id: str, missing: list[str]) -> None:
+        self.segment_id = segment_id
+        self.document_id = document_id
+        self.missing = missing
+        super().__init__(
+            f"segment {segment_id} of document {document_id} cites evidence ids "
+            f"that are not in the stored document: {missing}"
+        )
+
 # --- status / stage vocabularies the frontend expects --------------------- #
 DOC_READY = "ready"
 DOC_PROCESSING = "processing"
@@ -284,7 +302,8 @@ def claim_evidence(claim_id: str) -> list[dict]:
     included where known; support score and bbox are not produced by the Phase 1
     stub verifier and come back null (the frontend's type allows that). An
     unknown claim returns an empty list rather than erroring, so the evidence
-    panel simply shows nothing.
+    panel simply shows nothing. A known claim that cites an id missing from the
+    stored document raises `UnresolvedEvidenceError` instead of dropping the id.
     """
     # Imported here to avoid a circular import at module load.
     from app.services import store
@@ -298,11 +317,12 @@ def claim_evidence(claim_id: str) -> list[dict]:
             continue
         document = store.get_document(episode.document_id)
         chunks = {c.chunk_id: c for c in (document.chunks if document else [])}
+        missing = [cid for cid in segment.evidence_ids if cid not in chunks]
+        if missing:
+            raise UnresolvedEvidenceError(segment_id, episode.document_id, missing)
         out: list[dict] = []
         for chunk_id in segment.evidence_ids:
-            chunk = chunks.get(chunk_id)
-            if chunk is None:
-                continue
+            chunk = chunks[chunk_id]
             out.append(
                 {
                     "evidence": {
@@ -310,7 +330,7 @@ def claim_evidence(claim_id: str) -> list[dict]:
                         "text": chunk.text,
                         "score": 0.0,
                         "page": chunk.location.page or 0,
-                        "section_id": chunk.location.section or "",
+                        "section_id": chunk.location.section_id or "",
                         "document_id": episode.document_id,
                         "section_title": chunk.location.section,
                         "paragraph": chunk.location.paragraph,

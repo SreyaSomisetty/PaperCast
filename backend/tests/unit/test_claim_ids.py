@@ -252,6 +252,49 @@ def test_unknown_claim_returns_no_evidence(stored_document: Document) -> None:
     assert views.claim_evidence("seg-9#0") == []
 
 
+def test_unresolved_evidence_id_fails_loudly(
+    stored_document: Document, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An id missing from the stored document is a bug, not "no evidence"."""
+    other = stored_document.model_copy(
+        update={"chunks": [stored_document.chunks[0].model_copy(update={"chunk_id": "doc-r000"})]}
+    )
+    monkeypatch.setattr(store, "get_document", lambda document_id: other)
+
+    with pytest.raises(views.UnresolvedEvidenceError) as caught:
+        views.claim_evidence("seg-0#1")
+
+    assert caught.value.missing == ["c1"]
+    assert caught.value.document_id == "doc"
+
+
+def test_missing_document_fails_loudly_for_a_cited_segment(
+    stored_document: Document, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(store, "get_document", lambda document_id: None)
+
+    with pytest.raises(views.UnresolvedEvidenceError):
+        views.claim_evidence("seg-0#1")
+
+
+def test_unresolved_evidence_returns_a_500_with_a_code(
+    stored_document: Document, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    monkeypatch.setattr(
+        store, "get_document", lambda document_id: stored_document.model_copy(update={"chunks": []})
+    )
+
+    response = TestClient(app, raise_server_exceptions=False).get("/api/claims/seg-0%231/evidence")
+
+    assert response.status_code == 500
+    assert response.json()["code"] == "EVIDENCE_UNRESOLVED"
+    assert "c1" not in response.text
+
+
 def test_legacy_check_matches_a_hedged_sentence() -> None:
     """A hedged segment changes its text; a legacy claim must still match it."""
     from app.orchestration.pipeline import _hedged_text

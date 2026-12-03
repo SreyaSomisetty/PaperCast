@@ -5,8 +5,8 @@ from pathlib import Path
 
 import fitz
 
+from app.services.evaluation.eval_chunker import chunk_pdf
 from app.services.retrieval.build import select_rows
-from app.services.retrieval.eval_chunker import chunk_pdf
 
 _BODY = "Self-attention relates every position of a sequence to every other position."
 

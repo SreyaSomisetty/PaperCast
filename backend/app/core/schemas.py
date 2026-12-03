@@ -10,7 +10,9 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
+
+from app.core.ids import section_slug
 
 
 def _now() -> datetime:
@@ -54,10 +56,20 @@ class SourceLocation(BaseModel):
     """Where a piece of content lives in the source document."""
 
     page: Optional[int] = None
-    section: Optional[str] = None
+    section: Optional[str] = None  # display title, as printed in the paper
+    # Stable id for the section: a slug of the title, suffixed when the heading
+    # repeats. None when there is no section. Documents stored before this field
+    # existed get the plain slug derived below, until they are re-ingested.
+    section_id: Optional[str] = None
     paragraph: Optional[int] = None
     char_start: Optional[int] = None
     char_end: Optional[int] = None
+
+    @model_validator(mode="after")
+    def _derive_section_id(self) -> "SourceLocation":
+        if self.section_id is None and self.section:
+            self.section_id = section_slug(self.section)
+        return self
 
 
 class DocumentChunk(BaseModel):

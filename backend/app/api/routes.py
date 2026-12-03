@@ -163,7 +163,8 @@ def get_claim_evidence(claim_id: str) -> JSONResponse:
     segment id. Returns the source passages the segment cited, with the scores
     retrieval produced. Support scores and bounding boxes
     are not produced by the Phase 1 stub verifier and come back null; the
-    frontend's type allows that.
+    frontend's type allows that. A cited id that is missing from the stored
+    document is a pipeline bug and returns a 500 (EVIDENCE_UNRESOLVED).
     """
     evidence = views.claim_evidence(claim_id)
     return JSONResponse(content=evidence)

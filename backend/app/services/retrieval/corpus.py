@@ -7,7 +7,7 @@ those ids shift whenever the chunker changes how it splits text, so a changed
 fingerprint means the labels may point at the wrong passages.
 
 Two chunkings are available. "reference" is the fixed evaluation chunker in
-`eval_chunker.py`, which the gold set uses. "parser" is the ingestion parser the
+`services/evaluation/eval_chunker.py`, which the gold set uses. "parser" is the ingestion parser the
 app uses, for inspecting what the app actually indexes.
 """
 from __future__ import annotations
@@ -24,7 +24,7 @@ from pydantic import BaseModel
 from app.core.config import BASE_DIR
 from app.core.schemas import Document
 from app.services import document_understanding
-from app.services.retrieval import eval_chunker
+from app.services.evaluation import eval_chunker
 
 Chunking = Literal["reference", "parser"]
 

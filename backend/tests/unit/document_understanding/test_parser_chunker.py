@@ -29,8 +29,9 @@ def test_extract_yields_paragraph_chunks_with_locations(sample_pdf: Path) -> Non
     assert document.num_pages == 2
     assert len(document.chunks) >= 4
 
-    for i, chunk in enumerate(document.chunks):
-        assert chunk.chunk_id == f"doc-c{i}"
+    assert len({c.chunk_id for c in document.chunks}) == len(document.chunks)
+    for chunk in document.chunks:
+        assert chunk.chunk_id.startswith("doc-")
         assert chunk.text.strip()
         assert chunk.location.page is not None
         assert chunk.location.page >= 1

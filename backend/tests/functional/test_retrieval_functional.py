@@ -60,7 +60,8 @@ def test_ft_r1_gold_queries_return_located_sorted_passages(paper) -> None:
             assert 0.0 <= p.score <= 1.0
             assert p.text == chunks[p.chunk_id].text
             assert p.page == chunks[p.chunk_id].location.page
-            assert p.section_id == chunks[p.chunk_id].location.section
+            assert p.section_id == chunks[p.chunk_id].location.section_id
+            assert p.section_title == chunks[p.chunk_id].location.section
 
 
 def test_ft_r2_unrelated_query_is_empty_or_below_min_score(paper) -> None:

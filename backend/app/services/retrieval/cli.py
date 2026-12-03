@@ -11,8 +11,9 @@ Run from `backend/`:
 
 DOC is a document_id from the corpus manifest, or a path to any PDF. Papers are
 split with the reference evaluation chunker by default; pass `--chunking parser`
-to see what the app's ingestion parser produces. Evaluation builds its indexes in
-a temporary folder, so it never touches `data/indexes/`.
+to see what the app's ingestion parser produces. The evaluation chunker's ids exist
+only for gold-set labels, so any command that uses it builds its indexes in a
+temporary folder and never touches `data/indexes/`.
 """
 from __future__ import annotations
 
@@ -23,7 +24,7 @@ import sys
 import tempfile
 import time
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
 from app.core.config import get_retrieval_settings
@@ -153,7 +154,24 @@ def _warm_up() -> None:
     _out(f"Model ready in {(time.perf_counter() - started) * 1000:.0f} ms")
 
 
+def _sandboxed(args: argparse.Namespace):
+    """Keep evaluation-chunker indexes out of the index the app serves.
+
+    Indexes are keyed by document id, and a PDF given by path takes its id from
+    the file name, so an index built from evaluation chunks could replace a live
+    document's. Evaluation-chunker ids are for gold-set labels only; the app's
+    evidence ids are the parser's. Only `--chunking parser` may use the real
+    index folder, because it builds the same chunks the app does.
+    """
+    return _settings({}) if args.chunking == "reference" else nullcontext()
+
+
 def cmd_search(args: argparse.Namespace) -> int:
+    with _sandboxed(args):
+        return _search(args)
+
+
+def _search(args: argparse.Namespace) -> int:
     document = resolve(args.doc, args.manifest, args.corpus_dir, args.chunking).document
     _warm_up()
     build.ensure_index(document)  # a first-time build is not part of query time
@@ -179,6 +197,11 @@ def cmd_search(args: argparse.Namespace) -> int:
 
 
 def cmd_inspect(args: argparse.Namespace) -> int:
+    with _sandboxed(args):
+        return _inspect(args)
+
+
+def _inspect(args: argparse.Namespace) -> int:
     resolved = resolve(args.doc, args.manifest, args.corpus_dir, args.chunking)
     document = resolved.document
     info = build.build_index(document, force=args.rebuild)

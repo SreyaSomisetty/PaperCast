@@ -217,11 +217,11 @@ episode id. No screen uses the current route.
   ],
   "evidence": {
     "c-0012": {
-      "chunk_id": "c-0012",
+      "chunk_id": "paper-3f9a1c2b7d4e",
       "text": "In this work we propose the Transformer...",
       "score": 0.82,
       "page": 2,
-      "section_id": "1 Introduction",
+      "section_id": "introduction",
       "section_title": "1 Introduction",
       "paragraph": 4
     }
@@ -342,11 +342,11 @@ is `claim_id` from `checks`.
 [
   {
     "evidence": {
-      "chunk_id": "c-0012",
+      "chunk_id": "paper-3f9a1c2b7d4e",
       "text": "In this work we propose the Transformer...",
       "score": 0.82,
       "page": 2,
-      "section_id": "1 Introduction",
+      "section_id": "introduction",
       "section_title": "1 Introduction",
       "paragraph": 4
     },

@@ -163,7 +163,7 @@ python -m app.services.retrieval.cli eval --ablation           # Recall@5, MRR@1
   only once `"verified": true`, which means a person has read every labeled
   passage. Pass `--include-unverified` to score drafts.
 - **Chunking:** papers are split with a fixed evaluation chunker
-  (`eval_chunker.py`), so the score measures retrieval, not the ingestion
+  (`app/services/evaluation/eval_chunker.py`), so the score measures retrieval, not the ingestion
   parser, and labels stay valid when the parser changes. Pass
   `--chunking parser` to see what the app's parser produces instead.
 - **Changed chunks:** if a chunker changes how it splits a paper, the chunk ids

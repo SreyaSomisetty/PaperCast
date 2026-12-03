@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 
 from app.core.schemas import DocumentChunk, SourceLocation
+from app.services.document_understanding.ids import StableIds
 from app.services.document_understanding.pdf_parser import TextBlock
 
 # Common paper headings. Matching is case-insensitive after stripping numbering.
@@ -60,30 +61,32 @@ def chunk_blocks(
         return []
 
     median_size = body_font_size if body_font_size is not None else _median_font(blocks)
+    ids = StableIds(document_id)
     chunks: list[DocumentChunk] = []
     current_section: str | None = None
+    current_section_id: str | None = None
     paragraph_in_section = 0
-    chunk_index = 0
 
     for block in blocks:
         if _looks_like_heading(block, median_size):
             current_section = _normalize_heading(block.text)
+            current_section_id = ids.section(current_section)
             paragraph_in_section = 0
             continue
 
         paragraph_in_section += 1
         chunks.append(
             DocumentChunk(
-                chunk_id=f"{document_id}-c{chunk_index}",
+                chunk_id=ids.chunk(block.page, current_section_id, block.text),
                 text=block.text,
                 location=SourceLocation(
                     page=block.page,
                     section=current_section,
+                    section_id=current_section_id,
                     paragraph=paragraph_in_section,
                 ),
             )
         )
-        chunk_index += 1
 
     return chunks
 

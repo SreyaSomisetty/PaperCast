@@ -97,7 +97,9 @@ def _candidates(q: RetrievalQuery, idx: LoadedIndex) -> list[Candidate]:
             dense=float(dense[i]),
             lexical=float(lex[i]),
             terms=idx.lexical.terms(row),
-            in_section=idx.rows[row].section_id in sections,
+            # Plans name sections by title, so the filter compares titles. The
+            # section id is for stable references, not for matching the plan.
+            in_section=idx.rows[row].section_title in sections,
         )
         for i, row in enumerate(rows)
     ]
