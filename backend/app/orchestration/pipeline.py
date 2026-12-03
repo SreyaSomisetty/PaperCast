@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 
 from app.core.schemas import (
     AudioSegment,
+    ClaimCheck,
     ClaimStatus,
     Document,
     Episode,
@@ -179,27 +180,34 @@ def _hedge_or_drop(
     Approval is then recomputed from the report: the script is approved iff
     every remaining check is SUPPORTED or HEDGED (`report.all_supported`).
     """
-    unfit_by_segment = {
-        c.segment_id: c for c in report.checks if c.status in _UNFIT_STATUSES
-    }
+    # A segment can yield several claim checks (one per sentence), so collect
+    # every unfit check for each segment. Keeping only one would leave the rest
+    # UNSUPPORTED or PARTIAL and block approval.
+    unfit_by_segment: dict[str, list[ClaimCheck]] = {}
+    for c in report.checks:
+        if c.status in _UNFIT_STATUSES:
+            unfit_by_segment.setdefault(c.segment_id, []).append(c)
 
     kept_segments: list[ScriptSegment] = []
     dropped_ids: set[str] = set()
     for seg in script.segments:
-        check = unfit_by_segment.get(seg.segment_id)
-        if check is None:
+        checks = unfit_by_segment.get(seg.segment_id)
+        if not checks:
             kept_segments.append(seg)
             continue
 
         if seg.evidence_ids:
-            # There is cited evidence to qualify against: hedge the wording and
-            # mark the claim HEDGED so it is no longer presented as fact.
+            # There is cited evidence to qualify against: hedge the wording once
+            # for the whole segment and mark every unfit claim HEDGED.
             kept_segments.append(seg.model_copy(update={"text": _hedged_text(seg.text)}))
-            check.status = ClaimStatus.HEDGED
+            for c in checks:
+                c.status = ClaimStatus.HEDGED
         else:
-            # No evidence to stand on: drop the segment and record it DROPPED.
+            # No evidence to stand on: drop the segment and mark every unfit
+            # claim DROPPED.
             dropped_ids.add(seg.segment_id)
-            check.status = ClaimStatus.DROPPED
+            for c in checks:
+                c.status = ClaimStatus.DROPPED
 
     # A dropped segment's check must no longer block approval; DROPPED claims are
     # removed from the report because they are no longer in the script.

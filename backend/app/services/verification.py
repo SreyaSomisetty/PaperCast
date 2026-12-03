@@ -16,7 +16,11 @@ from app.core.schemas import (
     Script,
     VerificationReport,
 )
-from app.services.verification_checks import assess_claim, asserts_fact, atomic_claims
+from app.services.verification_checks import (
+    assess_claim,
+    asserts_fact,
+    atomic_claim_spans,
+)
 
 
 def verify_script(
@@ -38,9 +42,9 @@ def verify_script(
         evidence_text = " ".join(
             evidence_by_chunk[eid].text for eid in resolved
         ).strip()
-        sentences = atomic_claims(seg.text)
+        sentences = atomic_claim_spans(seg.text)
         if not resolved or not evidence_text:
-            for sentence in sentences:
+            for index, sentence in sentences:
                 if not asserts_fact(sentence):
                     continue
                 checks.append(
@@ -50,11 +54,12 @@ def verify_script(
                         status=ClaimStatus.UNSUPPORTED,
                         explanation="No cited evidence for this claim.",
                         evidence_ids=[],
+                        sentence_index=index,
                     )
                 )
             continue
 
-        for sentence in sentences:
+        for index, sentence in sentences:
             status, explanation = assess_claim(sentence, evidence_text)
             checks.append(
                 ClaimCheck(
@@ -63,6 +68,7 @@ def verify_script(
                     status=status,
                     explanation=explanation,
                     evidence_ids=resolved,
+                    sentence_index=index,
                 )
             )
     return VerificationReport(document_id=script.document_id, checks=checks)

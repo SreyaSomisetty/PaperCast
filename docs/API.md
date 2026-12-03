@@ -207,7 +207,7 @@ episode id. No screen uses the current route.
   "script_version": 3,
   "checks": [
     {
-      "claim_id": "cl-0207",
+      "claim_id": "item-02#0",
       "status": "supported",
       "hedged": false,
       "support_score": 0.94,
@@ -276,7 +276,9 @@ code also decides which stage chip turns red.
 - **`attempt`** is the revision number shown beside `NEEDS_REVISION`.
 - **Every `claim` sentence needs a matching check.** `sentence_ref` must point at
   it exactly. Without one, the client shows "Not checked" and logs an invariant
-  violation.
+  violation. Each claim sentence gets its own check, so a segment with two claims
+  shows two badges. Two checks with the same `sentence_ref` are a pipeline bug,
+  and the client logs `duplicate_check_ref` and keeps the first.
 - **Every id in `evidence_ids` must be a key in `evidence`.** Otherwise the label
   shows "p.?" and a violation is logged.
 - **A hedged claim** is `status: supported` or `partial` with `hedged: true`, and
@@ -383,8 +385,11 @@ Most of this can sit in an adapter that converts the current `Episode` into an
 |---------------|-----------|
 | `plan` | `script.plan.items` |
 | `segments` | Group `script.segments` by item. Segment ids are `seg-{item}-{turn}` |
-| `turns` | One turn per `ScriptSegment`, holding one sentence |
-| `kind` | `claim` if `evidence_ids` is not empty, otherwise `transition` |
+| `turns` | One turn per `ScriptSegment`. Its sentences are the segment text split on `.`, `!`, and `?` (`verification_checks.split_sentences`) |
+| `kind` | `claim` if a `ClaimCheck` sits on this sentence, otherwise `background`. `question` and `transition` are not produced yet |
+| `evidence_ids` | The segment's `evidence_ids` for a `claim` sentence, `[]` otherwise |
+| `checks[].claim_id` | `{segment_id}#{n}`, where `n` counts the segment's checks from 0. Passed to `GET /claims/{id}/evidence` |
+| `checks[].sentence_ref` | `segment_id`, `turn_index` 0, and the sentence's index in the segment (`ClaimCheck.sentence_index`). A check stored without `sentence_index` is matched to its sentence by claim text. If no sentence matches, the check is left out, and its sentence shows as background |
 | `checks[].reason` | `ClaimCheck.explanation` |
 | `checks[].status` | `SUPPORTED` to `supported`. `HEDGED` to `supported` with `hedged: true` |
 | `audio` | `null` until speech is real |

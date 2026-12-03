@@ -137,6 +137,9 @@ class ClaimCheck(BaseModel):
     status: ClaimStatus
     explanation: str = ""
     evidence_ids: list[str] = Field(default_factory=list)
+    # Position of the claim's sentence within its segment's text. None for
+    # reports stored before this field existed.
+    sentence_index: Optional[int] = None
 
 
 class VerificationReport(BaseModel):

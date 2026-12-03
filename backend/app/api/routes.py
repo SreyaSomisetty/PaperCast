@@ -159,8 +159,9 @@ def export_episode(document_id: str) -> JSONResponse:
 def get_claim_evidence(claim_id: str) -> JSONResponse:
     """Return the evidence passages behind a claim (ClaimEvidence[]).
 
-    `claim_id` is a script segment id. Returns the source passages the segment
-    cited, with the scores retrieval produced. Support scores and bounding boxes
+    `claim_id` is `segment_id#n` (as returned in the episode's checks) or a bare
+    segment id. Returns the source passages the segment cited, with the scores
+    retrieval produced. Support scores and bounding boxes
     are not produced by the Phase 1 stub verifier and come back null; the
     frontend's type allows that.
     """

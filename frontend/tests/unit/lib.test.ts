@@ -179,6 +179,21 @@ describe("view model", () => {
     expect(counters.get("ui.invariant_violations")).toBe(before + 3);
   });
 
+  it("reports two checks on one sentence instead of dropping one", () => {
+    const base = completedEpisode();
+    const episode = {
+      ...base,
+      episode_id: "ep-dup-ref",
+      checks: [...base.checks, { ...base.checks[0], claim_id: "dup" }],
+    };
+    toViewModel(episode);
+
+    expect(console.error).toHaveBeenCalledWith(
+      "ui.invariant.violation",
+      expect.objectContaining({ kind: "duplicate_check_ref" })
+    );
+  });
+
   it("records a cited chunk the episode has no evidence for", () => {
     const episode = { ...completedEpisode(), episode_id: "ep-unknown", evidence: {} };
     const vm = toViewModel(episode);

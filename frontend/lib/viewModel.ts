@@ -52,7 +52,17 @@ export function toViewModel(
   episode: EpisodeView,
   audioSegments: AudioSegment[] = episode.audio?.segments ?? []
 ): SegmentVM[] {
-  const checks = new Map(episode.checks.map((c) => [refKey(c.sentence_ref), c]));
+  // One check per sentence. If two checks point at the same sentence, keep the
+  // first and report it, so the second is not silently lost.
+  const checks = new Map<string, ClaimCheck>();
+  for (const c of episode.checks) {
+    const key = refKey(c.sentence_ref);
+    if (checks.has(key)) {
+      reportViolation(episode.episode_id, key, "duplicate_check_ref");
+    } else {
+      checks.set(key, c);
+    }
+  }
   const timing = new Map(audioSegments.map((a) => [a.segment_id, a]));
 
   return episode.segments

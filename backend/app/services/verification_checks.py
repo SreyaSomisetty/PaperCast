@@ -19,8 +19,23 @@ _HOST_PREFIX = re.compile(
     re.IGNORECASE,
 )
 
+# Abbreviations that end in a period but do not end a sentence. Each word is
+# also listed with its first letter lowercased, because `_hedged_text` lowercases
+# a sentence's first letter. Without that, "Fig. 2" at the start of a hedged
+# sentence would split differently from the original text.
+_ABBREVIATION_WORDS = ("Dr", "Mr", "Mrs", "Ms", "Fig", "Eq", "vs", "al")
 _ABBREVIATION = re.compile(
-    r"(?:\b(?:Dr|Mr|Mrs|Ms|Fig|Eq|vs|al)|[A-Za-z]\.[A-Za-z])$"
+    r"(?:\b(?:"
+    + "|".join(
+        sorted(
+            {
+                form
+                for word in _ABBREVIATION_WORDS
+                for form in (word, word[0].lower() + word[1:])
+            }
+        )
+    )
+    + r")|[A-Za-z]\.[A-Za-z])$"
 )
 _NUMBER = re.compile(
     r"(?<![\w.])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(\s*(?:%|percent))?",
@@ -172,18 +187,27 @@ def split_sentences(text: str) -> list[str]:
     return parts
 
 
-def atomic_claims(text: str) -> list[str]:
-    """Return assertive sentences, dropping questions, greetings, and fragments."""
-    claims: list[str] = []
-    for sentence in split_sentences(text):
+def atomic_claim_spans(text: str) -> list[tuple[int, str]]:
+    """Return (position, sentence) for each assertive sentence.
+
+    `position` indexes `split_sentences(text)`, so the API view can find the
+    same sentence again.
+    """
+    claims: list[tuple[int, str]] = []
+    for index, sentence in enumerate(split_sentences(text)):
         if sentence.endswith("?"):
             continue
         if _is_greeting(sentence):
             continue
         if not _has_verb(sentence):
             continue
-        claims.append(sentence)
+        claims.append((index, sentence))
     return claims
+
+
+def atomic_claims(text: str) -> list[str]:
+    """Return assertive sentences, dropping questions, greetings, and fragments."""
+    return [sentence for _index, sentence in atomic_claim_spans(text)]
 
 
 def asserts_fact(sentence: str) -> bool:

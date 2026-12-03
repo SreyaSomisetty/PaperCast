@@ -16,7 +16,8 @@ from __future__ import annotations
 
 from typing import Optional
 
-from app.core.schemas import Document, Episode
+from app.core.schemas import ClaimCheck, Document, Episode, ScriptSegment
+from app.services.verification_checks import split_sentences
 
 # --- status / stage vocabularies the frontend expects --------------------- #
 DOC_READY = "ready"
@@ -97,6 +98,40 @@ def episode_view(episode: Episode, document: Optional[Document]) -> dict:
         for i, item in enumerate(episode.script.plan.items)
     ]
 
+    # Each claim check lands on its own sentence, so every claim gets its own
+    # badge. Checks are keyed by (segment_id, sentence index).
+    checks_at: dict[tuple[str, int], ClaimCheck] = {}
+    checks = []
+    if episode.verification:
+        segments_by_id = {s.segment_id: s for s in episode.script.segments}
+        # A segment can produce several claim checks, so the claim id is the
+        # segment id plus the check's position within that segment.
+        position: dict[str, int] = {}
+        for c in episode.verification.checks:
+            seg = segments_by_id.get(c.segment_id)
+            if seg is None:
+                continue
+            index = _sentence_index(c, seg, checks_at)
+            if index is None:
+                continue  # the script has no sentence this check belongs to
+            ordinal = position.get(c.segment_id, 0)
+            position[c.segment_id] = ordinal + 1
+            checks_at.setdefault((c.segment_id, index), c)
+            checks.append(
+                {
+                    "claim_id": claim_id_for(c.segment_id, ordinal),
+                    "status": c.status.value,
+                    "reason": c.explanation,
+                    "hedged": c.status.value == "hedged",
+                    "support_score": None,
+                    "sentence_ref": {
+                        "segment_id": c.segment_id,
+                        "turn_index": 0,
+                        "sentence_index": index,
+                    },
+                }
+            )
+
     segments = [
         {
             "segment_id": seg.segment_id,
@@ -104,13 +139,7 @@ def episode_view(episode: Episode, document: Optional[Document]) -> dict:
             "turns": [
                 {
                     "speaker": seg.speaker,
-                    "sentences": [
-                        {
-                            "text": seg.text,
-                            "kind": "claim" if seg.evidence_ids else "background",
-                            "evidence_ids": seg.evidence_ids,
-                        }
-                    ],
+                    "sentences": _sentences(seg, checks_at),
                 }
             ],
             "status": "APPROVED",
@@ -119,24 +148,6 @@ def episode_view(episode: Episode, document: Optional[Document]) -> dict:
         }
         for seg in episode.script.segments
     ]
-
-    checks = []
-    if episode.verification:
-        for c in episode.verification.checks:
-            checks.append(
-                {
-                    "claim_id": c.segment_id,
-                    "status": c.status.value,
-                    "reason": c.explanation,
-                    "hedged": c.status.value == "hedged",
-                    "support_score": None,
-                    "sentence_ref": {
-                        "segment_id": c.segment_id,
-                        "turn_index": 0,
-                        "sentence_index": 0,
-                    },
-                }
-            )
 
     audio = _audio_manifest(episode)
 
@@ -205,9 +216,69 @@ def _title(filename: str) -> str:
     return filename[:-4] if filename.lower().endswith(".pdf") else filename
 
 
-def claim_evidence(claim_id: str) -> list[dict]:
-    """Resolve a claim (script segment) to its cited evidence passages.
+# Separates a segment id from a claim's position within that segment.
+_CLAIM_SEPARATOR = "#"
 
+
+def claim_id_for(segment_id: str, index: int) -> str:
+    """Build the unique id for the `index`-th claim check of a segment."""
+    return f"{segment_id}{_CLAIM_SEPARATOR}{index}"
+
+
+def _sentence_index(
+    check: ClaimCheck,
+    seg: ScriptSegment,
+    taken: dict[tuple[str, int], ClaimCheck],
+) -> Optional[int]:
+    """Return the sentence index a check belongs to, or None if there is none.
+
+    A check made after `sentence_index` existed carries its index. An older
+    check is matched to a sentence by its claim text, taking the first sentence
+    not already claimed. It is never placed on a sentence by position, because
+    verification skips questions, so position can be wrong.
+    """
+    if check.sentence_index is not None:
+        return check.sentence_index
+    claim = _comparable(check.claim)
+    for index, sentence in enumerate(split_sentences(seg.text)):
+        if (seg.segment_id, index) in taken:
+            continue
+        text = _comparable(sentence)
+        # A hedged sentence is the hedge prefix plus the claim with its first
+        # letter lowercased, so an older claim can match at the end of the text.
+        if text == claim or text.endswith(" " + claim):
+            return index
+    return None
+
+
+def _comparable(text: str) -> str:
+    return " ".join(text.split()).lower()
+
+
+def _sentences(seg: ScriptSegment, checks_at: dict[tuple[str, int], ClaimCheck]) -> list[dict]:
+    """Split a segment into sentences; a sentence with a check is a claim.
+
+    Sentences use the same split as verification, so a check's sentence index
+    points at the sentence it was made for. A sentence with no check is
+    background, even in a cited segment (for example a question).
+    """
+    sentences = []
+    for index, text in enumerate(split_sentences(seg.text)):
+        check = checks_at.get((seg.segment_id, index))
+        sentences.append(
+            {
+                "text": text,
+                "kind": "claim" if check is not None else "background",
+                "evidence_ids": seg.evidence_ids if check is not None else [],
+            }
+        )
+    return sentences
+
+
+def claim_evidence(claim_id: str) -> list[dict]:
+    """Resolve a claim to its cited evidence passages.
+
+    Accepts a claim id from `claim_id_for` (`segment#n`) or a bare segment id.
     Looks the segment up across stored episodes, finds the chunks it cited, and
     maps them to the frontend's ClaimEvidence shape. Retrieval scores are
     included where known; support score and bbox are not produced by the Phase 1
@@ -218,9 +289,10 @@ def claim_evidence(claim_id: str) -> list[dict]:
     # Imported here to avoid a circular import at module load.
     from app.services import store
 
-    for episode in _episodes_with_segment(store, claim_id):
+    segment_id = claim_id.split(_CLAIM_SEPARATOR, 1)[0]
+    for episode in _episodes_with_segment(store, segment_id):
         segment = next(
-            (s for s in episode.script.segments if s.segment_id == claim_id), None
+            (s for s in episode.script.segments if s.segment_id == segment_id), None
         )
         if segment is None:
             continue

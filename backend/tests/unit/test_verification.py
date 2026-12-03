@@ -316,3 +316,17 @@ def test_nli_labels_fall_back_to_deberta_order() -> None:
     assert _label_at(_Model(), 0) is NliLabel.CONTRADICTION
     assert _label_at(_Model(), 1) is NliLabel.ENTAILMENT
     assert _label_at(_Model(), 2) is NliLabel.NEUTRAL
+
+
+def test_check_records_its_sentence_position() -> None:
+    passage = "The model reached 28.4 BLEU on the task."
+    script = _script(
+        "seg-0",
+        "Hello. The model reached 28.4 BLEU. What did it reach?",
+        ["c1"],
+    )
+    report = verify_script(script, _evidence("c1", passage))
+
+    assert [(c.claim, c.sentence_index) for c in report.checks] == [
+        ("The model reached 28.4 BLEU.", 1),
+    ]
