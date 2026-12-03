@@ -8,6 +8,7 @@ from __future__ import annotations
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.api import debug
 from app.api.routes import router
@@ -49,6 +50,19 @@ app.add_middleware(
 app.include_router(router, prefix="/api")
 if settings.debug_api:
     app.include_router(debug.router, prefix="/api")
+
+# Serve generated audio files. The episode manifest returns urls like
+# /audio/{document_id}/episode.wav; the frontend's media client resolves these
+# against the API base, so the mount lives under /api/audio. It serves the files
+# the speech service writes to the object store (storage_dir/audio). Local
+# Phase 1 convenience; Phase 2 serves audio from object storage (S3).
+_audio_dir = settings.storage_dir / "audio"
+_audio_dir.mkdir(parents=True, exist_ok=True)
+app.mount(
+    "/api/audio",
+    StaticFiles(directory=str(_audio_dir)),
+    name="audio",
+)
 
 
 @app.exception_handler(RetrievalError)
