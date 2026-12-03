@@ -25,6 +25,7 @@ backend/data/*.sqlite
 backend/data/faiss/
 backend/data/indexes/
 backend/data/corpus/
+backend/data/*.json
 backend/gold_review.md
 backend/storage/
 *.wav
