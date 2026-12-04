@@ -21,6 +21,7 @@ stage is inspectable and rerunnable on its own (NFR-8).
 """
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 
 from app.core.schemas import (
@@ -45,6 +46,8 @@ from app.services import (
     speech,
     verification,
 )
+
+logger = logging.getLogger(__name__)
 
 # At most this many revision attempts before the orchestrator falls back to the
 # hedge/drop pass. Bounds the loop so it terminates even if a revision never
@@ -117,6 +120,15 @@ def _execute(
             evidence_by_chunk[p.chunk_id] = p
 
     script = script_generation.generate_script(plan, evidence_by_topic)
+    logger.info(
+        "pipeline.execute document_id=%s plan_items=%d passages=%d "
+        "empty_topics=%d segments=%d",
+        document.document_id,
+        len(plan.items),
+        len(evidence_by_chunk),
+        sum(1 for passages in evidence_by_topic.values() if not passages),
+        len(script.segments),
+    )
     return script, evidence_by_topic, evidence_by_chunk
 
 
@@ -214,8 +226,26 @@ def _hedge_or_drop(
     remaining_checks = [c for c in report.checks if c.segment_id not in dropped_ids]
     revised_report = report.model_copy(update={"checks": remaining_checks})
     revised_script = script.model_copy(update={"segments": kept_segments})
-    revised_script.approved = revised_report.all_supported
+    revised_script.approved = _is_approvable(revised_script, revised_report)
+    logger.info(
+        "pipeline.hedge_or_drop segments_before=%d segments_after=%d "
+        "dropped=%d approved=%s",
+        len(script.segments),
+        len(kept_segments),
+        len(dropped_ids),
+        revised_script.approved,
+    )
     return revised_script, revised_report
+
+
+def _is_approvable(script: Script, report: VerificationReport) -> bool:
+    """A script is approved only if every claim is fit AND something remains to play.
+
+    `all_supported` is vacuously true for an empty report, so without the segment
+    check a script whose segments were all dropped would be approved and render
+    nothing.
+    """
+    return bool(script.segments) and report.all_supported
 
 
 def _hedged_text(text: str) -> str:
@@ -294,9 +324,17 @@ def run_episode(
     if report.all_supported:
         # Approval is the orchestrator's call, derived from the report rather
         # than any revision side effect: every claim is SUPPORTED or HEDGED.
-        script.approved = True
+        script.approved = _is_approvable(script, report)
     else:
         script, report = _hedge_or_drop(script, report)
+
+    if not script.approved:
+        logger.warning(
+            "pipeline.not_approved document_id=%s segments=%d checks=%d",
+            document.document_id,
+            len(script.segments),
+            len(report.checks),
+        )
 
     # --- Render (approved scripts only, NFR-3) -----------------------------
     audio_segments, render_metadata = _render(script)

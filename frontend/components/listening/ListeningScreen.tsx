@@ -63,6 +63,10 @@ export function ListeningScreen({ episodeId }: { episodeId: string }) {
   if (episode.status !== "COMPLETED") {
     return <Notice message="This episode is still being made." tone="info" />;
   }
+  // A completed episode with no script would otherwise show "Segment 1 of 0".
+  if (episode.segments.length === 0) {
+    return <Notice message={failureFor("NOTHING_APPROVED").message} />;
+  }
   return <ReadyEpisode episode={episode} />;
 }
 

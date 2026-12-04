@@ -35,3 +35,4 @@ backend/storage/
 .DS_Store
 .idea/
 .vscode/
+frontend/package-lock.json

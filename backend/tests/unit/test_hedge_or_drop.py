@@ -101,7 +101,8 @@ def test_every_unfit_claim_in_an_uncited_segment_is_dropped() -> None:
     assert revised_script.segments == []
     assert revised_report.checks == []
     assert revised_report.all_supported
-    assert revised_script.approved
+    # Nothing is left to play, so the script must not be approved.
+    assert not revised_script.approved
 
 
 def test_hedging_keeps_sentence_positions() -> None:

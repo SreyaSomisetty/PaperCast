@@ -44,6 +44,7 @@ DOC_FAILED = "failed"
 
 RUN_COMPLETED = "COMPLETED"
 RUN_FAILED = "FAILED"
+ERROR_NOTHING_APPROVED = "NOTHING_APPROVED"  # frontend: "could not verify enough"
 
 
 def document_summary(document: Document) -> dict:
@@ -104,7 +105,35 @@ def episode_view(episode: Episode, document: Optional[Document]) -> dict:
     nulls/empties the frontend's types already allow.
     """
     document_id = episode.document_id
-    status = RUN_COMPLETED if episode.script.approved else RUN_FAILED
+    # An approved script with no segments has nothing to play. Older stored
+    # episodes may still carry approved=True, so check the segments here too.
+    playable = episode.script.approved and bool(episode.script.segments)
+    status = RUN_COMPLETED if playable else RUN_FAILED
+    error_code = None if playable else ERROR_NOTHING_APPROVED
+    cited_ids = {
+        chunk_id
+        for segment in episode.script.segments
+        for chunk_id in segment.evidence_ids
+    }
+    chunks_by_id = (
+        {chunk.chunk_id: chunk for chunk in document.chunks}
+        if document is not None
+        else {}
+    )
+    evidence = {
+        chunk_id: {
+            "chunk_id": chunk.chunk_id,
+            "text": chunk.text,
+            "score": 0.0,
+            "page": chunk.location.page or 0,
+            "section_id": chunk.location.section_id or "",
+            "section_title": chunk.location.section,
+            "paragraph": chunk.location.paragraph,
+            "document_id": document_id,
+        }
+        for chunk_id in cited_ids
+        if (chunk := chunks_by_id.get(chunk_id)) is not None
+    }
 
     plan = [
         {
@@ -173,7 +202,7 @@ def episode_view(episode: Episode, document: Optional[Document]) -> dict:
         "episode_id": document_id,
         "run_id": document_id,
         "status": status,
-        "error_code": None,
+        "error_code": error_code,
         "profile": episode.script.plan.profile.value,
         "mode": episode.script.plan.mode.value,
         "format": "two_host",
@@ -191,7 +220,7 @@ def episode_view(episode: Episode, document: Optional[Document]) -> dict:
             else None
         ),
         "checks": checks,
-        "evidence": {},  # claim-evidence endpoint serves these; see follow-ups
+        "evidence": evidence,
         "audio": audio,
         "rejected": [],
         "removed_claims": [],

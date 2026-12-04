@@ -19,6 +19,8 @@ and returns the same ordered item data. Keep the signature:
 """
 from __future__ import annotations
 
+import re
+
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -244,6 +246,16 @@ _DEFAULT_PROVIDER: PlanProvider = _DeterministicPlanProvider()
 # --------------------------------------------------------------------------- #
 # Helpers
 # --------------------------------------------------------------------------- #
+_TOPIC_WORDS = 8
+
+
+def _topic_from_text(text: str) -> str:
+    """A short topic title from the passage's first sentence, or "" if none."""
+    first_sentence = re.split(r"[.!?](?:\s|$)", " ".join(text.split()), maxsplit=1)[0]
+    words = first_sentence.split()[:_TOPIC_WORDS]
+    return " ".join(words).strip(" .,;:!?\"'")
+
+
 def _ordered_sections(
     chunks: list[DocumentChunk],
 ) -> list[tuple[str, list[DocumentChunk]]]:
@@ -257,7 +269,9 @@ def _ordered_sections(
     order: list[str] = []
     for i, chunk in enumerate(chunks):
         section = (chunk.location.section or "").strip()
-        name = section or f"Topic {i + 1}"
+        # A placeholder like "Topic 3" matches nothing in the paper, so retrieval
+        # finds no evidence for it. Use the passage's own opening words instead.
+        name = section or _topic_from_text(chunk.text) or f"Topic {i + 1}"
         if name not in groups:
             groups[name] = []
             order.append(name)

@@ -129,3 +129,19 @@ def test_chunks_without_section_get_fallback_topic_names() -> None:
 
     assert plan.items
     assert all(item.topic.strip() for item in plan.items)
+
+
+def test_headingless_passages_are_named_from_their_text() -> None:
+    """Retrieval can only find evidence for a topic that appears in the paper."""
+    text = "Transformers replace recurrence with self-attention. Each token attends widely."
+    chunks = [DocumentChunk(chunk_id="c0", text=text, location=SourceLocation())]
+    document = Document(document_id="doc-short", filename="x.pdf", chunks=chunks)
+
+    plan = planning.build_plan(
+        document, ListenerProfile.STUDENT, ExplanationMode.QUICK_BRIEF
+    )
+
+    assert [item.topic for item in plan.items] == [
+        "Transformers replace recurrence with self-attention"
+    ]
+    assert "Topic 1" not in [item.topic for item in plan.items]

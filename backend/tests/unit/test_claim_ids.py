@@ -121,6 +121,27 @@ def _sentence_episode() -> Episode:
     return Episode(document_id="doc", script=script, verification=report)
 
 
+def test_episode_view_includes_cited_document_evidence() -> None:
+    document = Document(
+        document_id="doc",
+        filename="paper.pdf",
+        chunks=[
+            DocumentChunk(
+                chunk_id="c1",
+                text="The model reached 32.1 BLEU.",
+                location=SourceLocation(page=4, section="Results", paragraph=2),
+            ),
+            DocumentChunk(chunk_id="unused", text="Not cited."),
+        ],
+    )
+
+    view = views.episode_view(_sentence_episode(), document)
+
+    assert set(view["evidence"]) == {"c1"}
+    assert view["evidence"]["c1"]["text"] == "The model reached 32.1 BLEU."
+    assert view["evidence"]["c1"]["page"] == 4
+
+
 def test_each_sentence_is_its_own_entry_with_its_own_badge() -> None:
     view = views.episode_view(_sentence_episode(), None)
 
